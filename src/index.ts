@@ -1,6 +1,6 @@
 // vector-path-tools: geometry for vector paths made of lines and quadratic and
 // cubic Bézier curves. Every function takes path commands in absolute
-// coordinates.
+// coordinates, except `fit`, which makes them from points.
 export type { PathCommand, Point, Segment } from './path.js';
 export { segments, subpaths } from './path.js';
 export { area } from './area.js';
@@ -27,6 +27,7 @@ export {
 	type FillRule,
 } from './contains.js';
 export { flatten, type FlattenMethod, type FlattenOptions } from './flatten.js';
+export { fit, type FitOptions } from './fit.js';
 export {
 	toQuadratics,
 	type ToQuadraticsMethod,

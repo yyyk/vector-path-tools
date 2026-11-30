@@ -24,6 +24,7 @@ Run everything from the repository root.
 | `point-inside.json`   | fontTools, PyPI 4.68.0                     | `generate-point-inside.py`    | `contains.test.mjs`                             |
 | `svg-arc.json`        | svg-arc-to-cubic-bezier, npm 3.2.0         | `generate-svg-arc.mjs`        | `arc.test.mjs`                                  |
 | `colomitchi.json`     | bezier-utils (caffeineowl.com), with fixes | `generate-colomitchi.sh`      | `to-quadratics.test.mjs`                        |
+| `fitcurves.json`      | Graphics Gems at `bcb67a6c` (FitCurves.c)  | `generate-fitcurves.sh`       | `fit.test.mjs`                                  |
 | `arclen-inputs.txt`   | —                                          | `generate-arclen-inputs.mjs`  | input to the arclen generators                  |
 | `offset-inputs.txt`   | —                                          | `generate-offset-inputs.mjs`  | input to `kurbo-gen --bin offset`               |
 | `boolean-inputs.txt`  | —                                          | `generate-boolean-inputs.mjs` | input to the boolean generators and their test  |
@@ -43,7 +44,8 @@ Only for the generators you run:
   FONTTOOLS_WITH_CYTHON=0 python3 -m pip install -r test/fixtures/requirements.txt
   ```
 
-- git and clang++ (macOS), for Skia and stroke-outline.
+- git and clang++ (macOS), for Skia and stroke-outline; git and clang for
+  Graphics Gems.
 - A JDK, for `generate-colomitchi.sh`.
 
 ## Regenerating
@@ -74,6 +76,9 @@ node test/fixtures/generate-path-bool.mjs < test/fixtures/boolean-inputs.txt > t
 
 # bezier-utils
 sh test/fixtures/generate-colomitchi.sh > test/fixtures/colomitchi.json
+
+# Graphics Gems
+sh test/fixtures/generate-fitcurves.sh > test/fixtures/fitcurves.json
 
 # inputs
 node test/fixtures/generate-arclen-inputs.mjs > test/fixtures/arclen-inputs.txt

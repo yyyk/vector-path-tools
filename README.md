@@ -7,7 +7,8 @@
 Geometry for vector paths made of lines and quadratic and cubic Bézier curves:
 exact bounding boxes, hit testing, boolean operations, lengths and points along
 paths, splitting and offsetting curves, flattening curves into lines within a
-tolerance, converting cubics to quadratics, and SVG arcs as cubics.
+tolerance, fitting curves to points, converting cubics to quadratics, and SVG
+arcs as cubics.
 
 Pure TypeScript, no dependencies, no WebAssembly. Works in browsers, workers
 and Node 20+.
@@ -380,6 +381,34 @@ kurbo spreads one line count over a cubic's quadratics, so on cubics
 `'adaptive'` can go past the tolerance ("not absolutely guaranteed", in kurbo's
 words); on quadratics it stays within about 6%.
 
+### `fit(points, tolerance, options?)`
+
+Cubic Béziers through points, such as a traced contour or a line drawn by hand:
+Philip J. Schneider's curve fitting from Graphics Gems (1990). Every point is
+within `tolerance` of the curve, in the points' units. The result is a `moveTo`
+at the first point and then `cubicTo`s, each ending exactly on one of the
+points, the last on the last point. Repeated points in a row count as one.
+
+`options.closed` treats the points as a loop: the curve goes on from the last
+point back to the first, smoothly, and the result ends with `close`. Without
+it, a line whose ends meet has a corner there.
+
+```ts
+fit(points, 0.5); // [moveTo, cubicTo, cubicTo, …]
+fit(points, 0.5, { closed: true }); // [moveTo, cubicTo, …, close]
+```
+
+- **Between points**, the curve isn't checked. On its own, Schneider's least
+  squares sometimes gives a cubic whose handles cross, shooting far out and back
+  between two points (measured up to 410× the tolerance from the line through
+  the points). paper.js's check against crossed handles, added here, keeps it
+  within 3.6× on random contour-like lines; a smooth curve also cuts across that
+  line's corners.
+- **Corners are rounded**: wherever two cubics meet, the curve is smooth.
+- **Not the fewest cubics**: it splits at the point with the largest error rather
+  than searching. 64 points on a circle of radius 100 at tolerance 0.1 give 14
+  cubics, where 4 would do.
+
 ### `arcTo(x0, y0, rx, ry, xAxisRotation, largeArc, sweep, x, y)`
 
 An SVG elliptical arc (the `A` command) from (x0, y0) to (x, y) as path
@@ -422,6 +451,10 @@ const path = [
   based on Raph Levien,
   ["Flattening quadratic Béziers"](https://raphlinus.github.io/graphics/curves/2019/12/23/flatten-quadbez.html)
   (2019).
+- **Curve fitting**: Philip J. Schneider, "An Algorithm for Automatically
+  Fitting Digitized Curves", from [Graphics Gems](https://github.com/erich666/GraphicsGems)
+  (1990), with the crossed-handles check of
+  [paper.js](https://github.com/paperjs/paper.js) (MIT).
 
 See THIRD_PARTY_NOTICES for the licenses.
 
