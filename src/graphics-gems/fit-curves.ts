@@ -7,9 +7,11 @@
 // Modified: translated to TypeScript; the cubics are returned instead of drawn
 // (DrawBezierCurve); FitCubic's recursion is a stack, so long inputs can't
 // overflow the call stack, with the cubics in the same order; and
-// GenerateBezier can add paper.js's crossed-handles check (marked below; MIT,
-// see THIRD_PARTY_NOTICES). With that check off, the output matches
-// FitCurves.c bit for bit (test/fixtures/fitcurves.json).
+// GenerateBezier can add two checks against handles that send the curve far
+// from the points: paper.js's for crossed handles (MIT, see
+// THIRD_PARTY_NOTICES), and one for handles longer than the points they fit
+// (both marked below). With them off, the output matches FitCurves.c bit for
+// bit (test/fixtures/fitcurves.json).
 //
 // From FitCurves.c:
 //
@@ -57,7 +59,8 @@ const v2SubII = (a: Vector2, b: Vector2): Vector2 => ({ x: a.x - b.x, y: a.y - b
 /**
  * FitCurve: fit a Bezier curve to a set of digitized points. `error` is the
  * squared distance allowed between a point and the curve. `checkHandles` adds
- * paper.js's crossed-handles check (see generateBezier).
+ * the checks against handles that send the curve far from the points (see
+ * generateBezier).
  */
 export function fitCurve(d: Point[], error: number, checkHandles = true): BezierCurve[] {
 	const tHat1 = computeLeftTangent(d, 0);
@@ -215,7 +218,8 @@ function generateBezier(
 		alpha_l < epsilon ||
 		alpha_r < epsilon ||
 		(checkHandles &&
-			handlesCross(d[first], d[last], tHat1, tHat2, alpha_l, alpha_r, segLength))
+			(handlesCross(d[first], d[last], tHat1, tHat2, alpha_l, alpha_r, segLength) ||
+				handlesTooLong(d, first, last, alpha_l, alpha_r)))
 	) {
 		// fall back on standard (probably inaccurate) formula, and subdivide further if needed.
 		const dist = segLength / 3.0;
@@ -252,6 +256,29 @@ function handlesCross(
 	const handle1 = v2Scale(tHat1, alpha_l);
 	const handle2 = v2Scale(tHat2, alpha_r);
 	return v2Dot(handle1, line) - v2Dot(handle2, line) > segLength * segLength;
+}
+
+/**
+ * Not in FitCurves.c, nor in paper.js: whether a handle is longer than the
+ * points it fits, measured along them. With few points (one between the ends)
+ * and end tangents that point away from the line between the ends, which
+ * jagged points give, least squares can return handles hundreds of times that
+ * long that don't cross: the curve loops far out through empty space and back,
+ * passing the points at their parameters, so it is accepted. No cubic through
+ * the points needs a handle that long (a half circle's are about 0.4 of its
+ * length), so it falls back to the Wu/Barsky heuristic and subdivides, as for
+ * crossed handles.
+ */
+function handlesTooLong(
+	d: Point[],
+	first: number,
+	last: number,
+	alpha_l: number,
+	alpha_r: number,
+): boolean {
+	let length = 0;
+	for (let i = first + 1; i <= last; i++) length += v2DistanceBetween2Points(d[i], d[i - 1]);
+	return alpha_l > length || alpha_r > length;
 }
 
 /**

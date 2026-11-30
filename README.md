@@ -399,11 +399,15 @@ fit(points, 0.5, { closed: true }); // [moveTo, cubicTo, …, close]
 ```
 
 - **Between points**, the curve isn't checked. On its own, Schneider's least
-  squares sometimes gives a cubic whose handles cross, shooting far out and back
-  between two points (measured up to 410× the tolerance from the line through
-  the points). paper.js's check against crossed handles, added here, keeps it
-  within 3.6× on random contour-like lines; a smooth curve also cuts across that
-  line's corners.
+  squares sometimes gives a cubic whose handles send it far out and back between
+  two points: handles that cross (measured up to 410× the tolerance from the
+  line through the points), or, where only a few jagged points are fitted,
+  handles many times longer than those points that loop through empty space.
+  Two checks added here reject both and split the points instead: paper.js's
+  against crossed handles, and one against handles longer than the points they
+  fit, measured along them. They keep the curve within 3.6× the tolerance on
+  random contour-like lines; a smooth curve also cuts across that line's
+  corners.
 - **Corners are rounded**: wherever two cubics meet, the curve is smooth.
 - **Not the fewest cubics**: it splits at the point with the largest error rather
   than searching. 64 points on a circle of radius 100 at tolerance 0.1 give 14

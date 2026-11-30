@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fit } from '../dist/index.js';
-import { fitCurve } from '../dist/graphics-gems/fit-curves.js';
+import { fitCubic, fitCurve } from '../dist/graphics-gems/fit-curves.js';
 import { random } from './helpers.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/fitcurves.json', import.meta.url)));
@@ -157,6 +157,63 @@ test("paper.js's check stops curves from shooting out between points", () => {
 		worst = Math.max(worst, stray(line, cubics(fit(line, tolerance))) / tolerance);
 	}
 	assert.ok(worst < 4, `strays ${worst}× the tolerance`);
+});
+
+test('the handle-length check stops loops through empty space between few points', () => {
+	// A letter's contour (Bricolage Grotesque's "R", sampled every 18 px, as
+	// type-refit does): around index 17, three points ~28 apart whose end
+	// tangents point away from each other. FitCurves.c's least squares then
+	// gives handles of ~460 px that don't cross: the curve loops far out.
+	const loop = [
+		[544.2, 199.47],
+		[544.2, 181.65],
+		[544.2, 163.83],
+		[544.2, 146.02],
+		[544.2, 128.2],
+		[544.2, 110.38],
+		[544.2, 92.57],
+		[544.2, 74.75],
+		[555.27, 68],
+		[573.08, 68],
+		[590.9, 68],
+		[608.59, 69.83],
+		[625.05, 76.39],
+		[637.11, 89.23],
+		[641.19, 106.41],
+		[637.62, 123.69],
+		[625.07, 135.91],
+		[608.04, 140.81],
+		[615.96, 144.8],
+		[630.18, 155.03],
+		[637.61, 171.14],
+		[642.27, 188.33],
+		[639.66, 200],
+		[624.78, 196.34],
+		[620.86, 178.96],
+		[614.75, 162.29],
+		[600.84, 151.84],
+		[583.15, 150.4],
+		[565.33, 150.4],
+		[562.6, 165.48],
+		[562.6, 183.3],
+		[561.48, 200],
+	].map(([x, y]) => P(x, y));
+	const closedLine = [...loop, loop[0]];
+
+	// fit's closed setup, with the checks off: as FitCurves.c fits it
+	const n = loop.length;
+	const d = P(loop[1].x - loop[n - 1].x, loop[1].y - loop[n - 1].y);
+	const len = Math.hypot(d.x, d.y);
+	const tHat = P(d.x / len, d.y / len);
+	const unchecked = [];
+	fitCubic(closedLine, 0, n, tHat, P(-tHat.x, -tHat.y), 4 ** 2, false, unchecked);
+	const far = stray(closedLine, unchecked);
+	assert.ok(far > 100, `strays ${far}`);
+
+	// with them: no further than the points' own spacing
+	const curves = cubics(fit(loop, 4, { closed: true }));
+	assert.ok(stray(closedLine, curves) < 18, `strays ${stray(closedLine, curves)}`);
+	for (const p of loop) assert.ok(distanceToCurves(p, curves) <= 4 * (1 + 1e-6));
 });
 
 test('closed: one smooth loop back to the first point, ending with close', () => {

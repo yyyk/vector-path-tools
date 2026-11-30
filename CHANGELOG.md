@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (while the version is 0.x, minor
 versions may change the API).
 
+## [0.1.5] - 2026-11-30
+
+### Fixed
+
+- `fit` no longer loops far out through empty space where only a few jagged
+  points are fitted (between sampled points of a letter's corner, for
+  example): a cubic with a handle longer than the points it fits, measured
+  along them, is rejected and the points are split, as one with crossed
+  handles already was.
+
 ## [0.1.4] - 2026-11-30
 
 ### Added
@@ -96,6 +106,7 @@ First release.
   passed in directly. Invalid input (no leading `moveTo`, unknown commands, NaN or
   infinite coordinates) is a `TypeError`.
 
+[0.1.5]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.5
 [0.1.4]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.4
 [0.1.3]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.3
 [0.1.2]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.2
