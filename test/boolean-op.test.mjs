@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { booleanOp } from '../dist/boolean-op.js';
 import { evaluate, parameterOf } from '../dist/bezier-points.js';
@@ -69,6 +70,23 @@ function check(input, output, expected, message = '') {
 		assert.ok(
 			last.x === contour[0].x && last.y === contour[0].y,
 			`${message}: not closed exactly`,
+		);
+	}
+
+	// No contour is a single point: each reaches further from its start, control
+	// points included, than booleanOp joins pieces at (4 × its tolerance).
+	for (const contour of subpaths(output)) {
+		const { x, y } = contour[0];
+		const reach = Math.max(
+			...contour.flatMap(c =>
+				Object.entries(c)
+					.filter(([k]) => k !== 'type')
+					.map(([k, v]) => Math.abs(v - (k.endsWith('x') ? x : y))),
+			),
+		);
+		assert.ok(
+			reach > 4 * eps,
+			`${message}: a contour is a single point (reaches ${reach})`,
 		);
 	}
 
@@ -317,6 +335,24 @@ test('random paths crossing themselves and each other', () => {
 			`random ${n}`,
 		);
 	}
+});
+
+test('regression: no contour that is a single point, however the input rounds', () => {
+	// Two stroke outlines of the same piece, 5e-9 apart: one where it sat on
+	// the page, one stroked at the origin and moved back. Where the outline
+	// doubles back at a corner, the union of one also gave a contour 2e-9
+	// across, with no area; the other's didn't.
+	const { a, b } = JSON.parse(
+		readFileSync(new URL('./fixtures/stroke-outline-speck.json', import.meta.url)),
+	);
+	const ua = union1(a);
+	const ub = union1(b);
+	check(a, ua, fillOf(a, 'nonzero'), 'outline a');
+	check(b, ub, fillOf(b, 'nonzero'), 'outline b');
+	assert.equal(subpaths(ua).length, 1);
+	assert.equal(subpaths(ub).length, 1);
+	assert.equal(ua.length, ub.length);
+	assert.ok(near(area(ua), area(ub), 1e-6));
 });
 
 test('regression: a piece classified by its exact shape, not its snapped ends', () => {

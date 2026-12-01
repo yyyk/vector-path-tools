@@ -487,9 +487,22 @@ export function booleanOp(
 			used[best] = true;
 			loop.push(kept[best]);
 		}
-		for (const contour of separate(loop, chainTol)) emitContour(contour, result);
+		for (const contour of separate(loop, chainTol))
+			if (!isPoint(contour, chainTol)) emitContour(contour, result);
 	}
 	return result;
+}
+
+/**
+ * Whether every point of the contour, control points included, is within
+ * `eps` of its start: a single point at the precision pieces are joined at.
+ * Pieces split where edges almost meet can close such a speck (where a stroke
+ * outline doubles back at a corner, a contour 2e-9 across), and rounding in
+ * the input decides whether they do. It fills nothing, so it is left out.
+ */
+function isPoint(contour: Bezier[], eps: number): boolean {
+	const start = contour[0][0];
+	return contour.every(e => e.every(p => near(p, start, eps)));
 }
 
 /**

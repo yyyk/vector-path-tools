@@ -10,24 +10,25 @@ Run everything from the repository root.
 
 ## Fixtures
 
-| Fixture               | Reference                                  | Generator                     | Tests                                           |
-| --------------------- | ------------------------------------------ | ----------------------------- | ----------------------------------------------- |
-| `kurbo.json`          | kurbo, crates.io 0.13.1                    | `kurbo-gen`                   | `flatten.test.mjs`, `to-quadratics.test.mjs`    |
-| `arclen-kurbo.json`   | kurbo, crates.io 0.13.1                    | `kurbo-gen --bin arclen`      | `measure.test.mjs`                              |
-| `offset-kurbo.json`   | kurbo, crates.io 0.13.1                    | `kurbo-gen --bin offset`      | `measure-offset.mjs` only                       |
-| `skia.json`           | Skia at `50ba8e6d`                         | `generate-skia.sh`            | `contains.test.mjs`, `wangs-formula.test.mjs`   |
-| `arclen-skia.json`    | Skia at `50ba8e6d`                         | `generate-skia-arclen.sh`     | `measure-arclen.mjs` only                       |
-| `stroke-outline.json` | stroke-outline at `084fd2ca`               | `generate-stroke-outline.sh`  | `stroke-outline.test.mjs`, `intersect.test.mjs` |
-| `pathops-skia.json`   | Skia at `50ba8e6d` (PathOps)               | `generate-skia-pathops.sh`    | `boolean-op-references.test.mjs`                |
-| `path-bool.json`      | path-bool, npm 1.0.4                       | `generate-path-bool.mjs`      | `boolean-op-references.test.mjs`                |
-| `cu2qu.json`          | fontTools, PyPI 4.68.0                     | `generate-cu2qu.py`           | `to-quadratics.test.mjs`                        |
-| `point-inside.json`   | fontTools, PyPI 4.68.0                     | `generate-point-inside.py`    | `contains.test.mjs`                             |
-| `svg-arc.json`        | svg-arc-to-cubic-bezier, npm 3.2.0         | `generate-svg-arc.mjs`        | `arc.test.mjs`                                  |
-| `colomitchi.json`     | bezier-utils (caffeineowl.com), with fixes | `generate-colomitchi.sh`      | `to-quadratics.test.mjs`                        |
-| `fitcurves.json`      | Graphics Gems at `bcb67a6c` (FitCurves.c)  | `generate-fitcurves.sh`       | `fit.test.mjs`                                  |
-| `arclen-inputs.txt`   | —                                          | `generate-arclen-inputs.mjs`  | input to the arclen generators                  |
-| `offset-inputs.txt`   | —                                          | `generate-offset-inputs.mjs`  | input to `kurbo-gen --bin offset`               |
-| `boolean-inputs.txt`  | —                                          | `generate-boolean-inputs.mjs` | input to the boolean generators and their test  |
+| Fixture                     | Reference                                          | Generator                     | Tests                                           |
+| --------------------------- | -------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
+| `kurbo.json`                | kurbo, crates.io 0.13.1                            | `kurbo-gen`                   | `flatten.test.mjs`, `to-quadratics.test.mjs`    |
+| `arclen-kurbo.json`         | kurbo, crates.io 0.13.1                            | `kurbo-gen --bin arclen`      | `measure.test.mjs`                              |
+| `offset-kurbo.json`         | kurbo, crates.io 0.13.1                            | `kurbo-gen --bin offset`      | `measure-offset.mjs` only                       |
+| `skia.json`                 | Skia at `50ba8e6d`                                 | `generate-skia.sh`            | `contains.test.mjs`, `wangs-formula.test.mjs`   |
+| `arclen-skia.json`          | Skia at `50ba8e6d`                                 | `generate-skia-arclen.sh`     | `measure-arclen.mjs` only                       |
+| `stroke-outline.json`       | stroke-outline at `084fd2ca`                       | `generate-stroke-outline.sh`  | `stroke-outline.test.mjs`, `intersect.test.mjs` |
+| `pathops-skia.json`         | Skia at `50ba8e6d` (PathOps)                       | `generate-skia-pathops.sh`    | `boolean-op-references.test.mjs`                |
+| `path-bool.json`            | path-bool, npm 1.0.4                               | `generate-path-bool.mjs`      | `boolean-op-references.test.mjs`                |
+| `cu2qu.json`                | fontTools, PyPI 4.68.0                             | `generate-cu2qu.py`           | `to-quadratics.test.mjs`                        |
+| `point-inside.json`         | fontTools, PyPI 4.68.0                             | `generate-point-inside.py`    | `contains.test.mjs`                             |
+| `svg-arc.json`              | svg-arc-to-cubic-bezier, npm 3.2.0                 | `generate-svg-arc.mjs`        | `arc.test.mjs`                                  |
+| `colomitchi.json`           | bezier-utils (caffeineowl.com), with fixes         | `generate-colomitchi.sh`      | `to-quadratics.test.mjs`                        |
+| `fitcurves.json`            | Graphics Gems at `bcb67a6c` (FitCurves.c)          | `generate-fitcurves.sh`       | `fit.test.mjs`                                  |
+| `arclen-inputs.txt`         | —                                                  | `generate-arclen-inputs.mjs`  | input to the arclen generators                  |
+| `offset-inputs.txt`         | —                                                  | `generate-offset-inputs.mjs`  | input to `kurbo-gen --bin offset`               |
+| `boolean-inputs.txt`        | —                                                  | `generate-boolean-inputs.mjs` | input to the boolean generators and their test  |
+| `stroke-outline-speck.json` | — (captured: two stroke outlines from type-shards) | —                             | `boolean-op.test.mjs`                           |
 
 ## Requirements
 

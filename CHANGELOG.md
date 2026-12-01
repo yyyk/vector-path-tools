@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (while the version is 0.x, minor
 versions may change the API).
 
+## [0.1.7] - 2026-12-01
+
+### Fixed
+
+- `booleanOp` no longer returns contours that are a single point. Where pieces
+  split at almost-meeting edges closed into a speck (a stroke outline doubling
+  back at a corner gave one 2e-9 across), rounding in the input decided whether
+  it appeared. A contour whose points, control points included, all lie within
+  the distance pieces are joined at is left out: it fills nothing.
+
 ## [0.1.6] - 2026-12-01
 
 ### Fixed
@@ -118,6 +128,7 @@ First release.
   passed in directly. Invalid input (no leading `moveTo`, unknown commands, NaN or
   infinite coordinates) is a `TypeError`.
 
+[0.1.7]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.7
 [0.1.6]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.6
 [0.1.5]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.5
 [0.1.4]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.4
