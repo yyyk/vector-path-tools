@@ -6,12 +6,15 @@
 //
 // Modified: translated to TypeScript; the cubics are returned instead of drawn
 // (DrawBezierCurve); FitCubic's recursion is a stack, so long inputs can't
-// overflow the call stack, with the cubics in the same order; and
-// GenerateBezier can add two checks against handles that send the curve far
-// from the points: paper.js's for crossed handles (MIT, see
-// THIRD_PARTY_NOTICES), and one for handles longer than the points they fit
-// (both marked below). With them off, the output matches FitCurves.c bit for
-// bit (test/fixtures/fitcurves.json).
+// overflow the call stack, with the cubics in the same order; and, with
+// `modified` on, three changes (each marked below): GenerateBezier checks for
+// handles that send the curve far from the points, paper.js's for crossed
+// handles (MIT, see THIRD_PARTY_NOTICES) and one for handles longer than the
+// points they fit; ComputeMaxError splits ties in the worst point the same way
+// wherever the points are; an error right at a limit counts as within it; and
+// GenerateBezier treats a system that is singular but for rounding as singular.
+// With `modified` off, the output matches
+// FitCurves.c bit for bit (test/fixtures/fitcurves.json).
 //
 // From FitCurves.c:
 //
@@ -58,22 +61,22 @@ const v2SubII = (a: Vector2, b: Vector2): Vector2 => ({ x: a.x - b.x, y: a.y - b
 
 /**
  * FitCurve: fit a Bezier curve to a set of digitized points. `error` is the
- * squared distance allowed between a point and the curve. `checkHandles` adds
- * the checks against handles that send the curve far from the points (see
- * generateBezier).
+ * squared distance allowed between a point and the curve. `modified` turns on
+ * this port's changes to FitCurves.c (see the top of this file).
  */
-export function fitCurve(d: Point[], error: number, checkHandles = true): BezierCurve[] {
+export function fitCurve(d: Point[], error: number, modified = true): BezierCurve[] {
 	const tHat1 = computeLeftTangent(d, 0);
 	const tHat2 = computeRightTangent(d, d.length - 1);
 	const out: BezierCurve[] = [];
-	fitCubic(d, 0, d.length - 1, tHat1, tHat2, error, checkHandles, out);
+	fitCubic(d, 0, d.length - 1, tHat1, tHat2, error, modified, out);
 	return out;
 }
 
 /**
  * FitCubic: fit a Bezier curve to a (sub)set of digitized points, d[first] to
  * d[last], with unit tangents tHat1 at the start and tHat2 at the end (pointing
- * back into the curve). Appends the cubics to `out`.
+ * back into the curve). `modified` turns on this port's changes to FitCurves.c.
+ * Appends the cubics to `out`.
  */
 export function fitCubic(
 	d: Point[],
@@ -82,11 +85,19 @@ export function fitCubic(
 	tHat1: Vector2,
 	tHat2: Vector2,
 	error: number,
-	checkHandles: boolean,
+	modified: boolean,
 	out: BezierCurve[],
 ): void {
 	const maxIterations = 4; // Max times to try iterating
 	const iterationError = error * 4.0; // fixed issue 23: error below which you try iterating
+
+	// Not in FitCurves.c (with `modified`): an error within TIE of the limit
+	// counts as within it. Evenly spaced points can be exactly the tolerance
+	// from the curve, and then rounding decided which side of it they were on,
+	// so moving the points could change the result.
+	const within = modified
+		? (e: number, limit: number) => e < limit * (1 + TIE)
+		: (e: number, limit: number) => e < limit;
 
 	// The recursion of FitCubic, as a stack: the left half is fitted first.
 	const stack: [number, number, Vector2, Vector2][] = [[first, last, tHat1, tHat2]];
@@ -110,23 +121,30 @@ export function fitCubic(
 
 		// Parameterize points, and attempt to fit curve
 		let u = chordLengthParameterize(d, first, last);
-		let bezCurve = generateBezier(d, first, last, u, tHat1, tHat2, checkHandles);
+		let bezCurve = generateBezier(d, first, last, u, tHat1, tHat2, modified);
 
 		// Find max deviation of points to fitted curve
-		let { maxError, splitPoint } = computeMaxError(d, first, last, bezCurve, u);
-		if (maxError < error) {
+		let { maxError, splitPoint } = computeMaxError(d, first, last, bezCurve, u, modified);
+		if (within(maxError, error)) {
 			out.push(bezCurve);
 			continue;
 		}
 
 		// If error not too large, try some reparameterization and iteration
 		let fitted = false;
-		if (maxError < iterationError) {
+		if (within(maxError, iterationError)) {
 			for (let i = 0; i < maxIterations; i++) {
 				const uPrime = reparameterize(d, first, last, u, bezCurve);
-				bezCurve = generateBezier(d, first, last, uPrime, tHat1, tHat2, checkHandles);
-				({ maxError, splitPoint } = computeMaxError(d, first, last, bezCurve, uPrime));
-				if (maxError < error) {
+				bezCurve = generateBezier(d, first, last, uPrime, tHat1, tHat2, modified);
+				({ maxError, splitPoint } = computeMaxError(
+					d,
+					first,
+					last,
+					bezCurve,
+					uPrime,
+					modified,
+				));
+				if (within(maxError, error)) {
 					fitted = true;
 					break;
 				}
@@ -156,7 +174,7 @@ function generateBezier(
 	uPrime: number[],
 	tHat1: Vector2,
 	tHat2: Vector2,
-	checkHandles: boolean,
+	modified: boolean,
 ): BezierCurve {
 	const nPts = last - first + 1;
 
@@ -202,9 +220,19 @@ function generateBezier(
 	const det_C0_X = C[0][0] * X[1] - C[1][0] * X[0];
 	const det_X_C1 = X[0] * C[1][1] - X[1] * C[0][1];
 
+	// Not in FitCurves.c (with `modified`): a determinant within TIE of zero,
+	// next to the products it is the difference of, counts as zero. With one
+	// point between the ends the system is singular, but rounding leaves a
+	// determinant of about 1e-18, and dividing by it gave handles of any length,
+	// different wherever the points were.
+	const singular = modified
+		? Math.abs(det_C0_C1) <=
+			TIE * (Math.abs(C[0][0] * C[1][1]) + Math.abs(C[1][0] * C[0][1]))
+		: det_C0_C1 === 0;
+
 	// Finally, derive alpha values
-	const alpha_l = det_C0_C1 === 0 ? 0.0 : det_X_C1 / det_C0_C1;
-	const alpha_r = det_C0_C1 === 0 ? 0.0 : det_C0_X / det_C0_C1;
+	const alpha_l = singular ? 0.0 : det_X_C1 / det_C0_C1;
+	const alpha_r = singular ? 0.0 : det_C0_X / det_C0_C1;
 
 	// If alpha negative, use the Wu/Barsky heuristic (see text)
 	// (if alpha is 0, you get coincident control points that lead to
@@ -217,7 +245,7 @@ function generateBezier(
 	if (
 		alpha_l < epsilon ||
 		alpha_r < epsilon ||
-		(checkHandles &&
+		(modified &&
 			(handlesCross(d[first], d[last], tHat1, tHat2, alpha_l, alpha_r, segLength) ||
 				handlesTooLong(d, first, last, alpha_l, alpha_r)))
 	) {
@@ -400,6 +428,14 @@ function chordLengthParameterize(d: Point[], first: number, last: number): numbe
 }
 
 /**
+ * Not in FitCurves.c: distances within this fraction of each other count as
+ * equal, for ties in the worst point and for errors at a limit. Far above
+ * rounding (about 1e-13 of the distance at a few thousand units from the
+ * origin), far below any real difference.
+ */
+const TIE = 1e-9;
+
+/**
  * ComputeMaxError: find the maximum squared distance of digitized points to
  * fitted curve, and the point where it is (the point to split at).
  */
@@ -409,7 +445,9 @@ function computeMaxError(
 	last: number,
 	bezCurve: BezierCurve,
 	u: number[],
+	stableSplit: boolean,
 ): { maxError: number; splitPoint: number } {
+	if (stableSplit) return stableMaxError(d, first, last, bezCurve, u);
 	// As in FitCurves.c, an index into the region rather than into d; the loop
 	// below always replaces it, as every distance is >= 0.
 	let splitPoint = Math.trunc((last - first + 1) / 2);
@@ -421,6 +459,43 @@ function computeMaxError(
 			maxDist = dist;
 			splitPoint = i;
 		}
+	}
+	return { maxError: maxDist, splitPoint };
+}
+
+/**
+ * Not in FitCurves.c: ComputeMaxError with ties split the same way wherever
+ * the points are. On a symmetric run of points (a letter's straight stem,
+ * sampled evenly) several points are equally far from the curve. FitCurves.c
+ * splits at the last of them, but rounding decides which is the last: moving
+ * the points by any amount could split elsewhere and give other cubics. Here
+ * every point within TIE of the largest distance counts as tied, and the split
+ * is at the tied point nearest the middle of the region (the first of two
+ * equally near).
+ */
+function stableMaxError(
+	d: Point[],
+	first: number,
+	last: number,
+	bezCurve: BezierCurve,
+	u: number[],
+): { maxError: number; splitPoint: number } {
+	const dist: number[] = [];
+	let maxDist = 0.0;
+	for (let i = first + 1; i < last; i++) {
+		const P = bezierII(3, bezCurve, u[i - first]);
+		const di = v2SquaredLength(v2SubII(P, d[i]));
+		dist.push(di);
+		if (di > maxDist) maxDist = di;
+	}
+	// fitCubic only asks about regions with points between first and last, so
+	// at least one is tied
+	const middle = (first + last) / 2;
+	let splitPoint = -1;
+	for (let i = first + 1; i < last; i++) {
+		if (dist[i - first - 1] < maxDist * (1 - TIE)) continue;
+		if (splitPoint === -1 || Math.abs(i - middle) < Math.abs(splitPoint - middle))
+			splitPoint = i;
 	}
 	return { maxError: maxDist, splitPoint };
 }

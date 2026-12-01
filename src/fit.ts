@@ -21,6 +21,7 @@ export interface FitOptions {
  * only; each cubic ends exactly on one of the points, and the last ends on the
  * last point. Repeated points in a row count as one. The curve is smooth at
  * every point between cubics, so corners in the points are rounded off.
+ * Moving the points moves the result and changes nothing else.
  */
 export function fit(
 	points: Iterable<Point>,

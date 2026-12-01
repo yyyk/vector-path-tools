@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (while the version is 0.x, minor
 versions may change the API).
 
+## [0.1.6] - 2026-12-01
+
+### Fixed
+
+- `fit` gives the same cubics wherever the points are: moving them moves the
+  result and nothing else. Where several points were equally far from a cubic
+  (evenly sampled straight sides, such as a letter's stem), or a point was
+  exactly `tolerance` from it, rounding decided where to split, so the same
+  points fitted at another position could give other cubics. Ties now split at
+  the point nearest the middle, and an error within a billionth of the
+  tolerance counts as within it. Some fits of such points change.
+
 ## [0.1.5] - 2026-11-30
 
 ### Fixed
@@ -106,6 +118,7 @@ First release.
   passed in directly. Invalid input (no leading `moveTo`, unknown commands, NaN or
   infinite coordinates) is a `TypeError`.
 
+[0.1.6]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.6
 [0.1.5]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.5
 [0.1.4]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.4
 [0.1.3]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.3

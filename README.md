@@ -388,6 +388,7 @@ Philip J. Schneider's curve fitting from Graphics Gems (1990). Every point is
 within `tolerance` of the curve, in the points' units. The result is a `moveTo`
 at the first point and then `cubicTo`s, each ending exactly on one of the
 points, the last on the last point. Repeated points in a row count as one.
+Moving the points moves the result and changes nothing else.
 
 `options.closed` treats the points as a loop: the curve goes on from the last
 point back to the first, smoothly, and the result ends with `close`. Without

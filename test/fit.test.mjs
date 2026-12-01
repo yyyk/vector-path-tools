@@ -302,3 +302,121 @@ test('invalid input', () => {
 	for (const bad of [P(NaN, 0), P(0, Infinity), { x: 0 }, { x: '1', y: 0 }, null])
 		assert.throws(() => fit([P(0, 0), bad, P(1, 1)], 1), TypeError);
 });
+
+/** Points `step` apart round a w × h rectangle, from its top left corner. */
+function rectangleSamples(w, h, step) {
+	const corners = [P(0, 0), P(w, 0), P(w, h), P(0, h)];
+	const perimeter = 2 * (w + h);
+	const n = Math.max(Math.round(perimeter / step), 1);
+	const pts = [];
+	for (let i = 0; i < n; i++) {
+		let s = (i / n) * perimeter;
+		for (let k = 0; k < 4; k++) {
+			const a = corners[k];
+			const b = corners[(k + 1) % 4];
+			const side = Math.hypot(b.x - a.x, b.y - a.y);
+			if (s <= side) {
+				pts.push(P(a.x + ((b.x - a.x) * s) / side, a.y + ((b.y - a.y) * s) / side));
+				break;
+			}
+			s -= side;
+		}
+	}
+	return pts;
+}
+
+/** n points round a regular polygon's outline (a circle when n is large). */
+function polygonSamples(sides, radius, n) {
+	const pts = [];
+	for (let i = 0; i < n; i++) {
+		const t = (i / n) * sides;
+		const k = Math.floor(t);
+		const a = (k / sides) * 2 * Math.PI;
+		const b = ((k + 1) / sides) * 2 * Math.PI;
+		const f = t - k;
+		pts.push(
+			P(
+				radius * ((1 - f) * Math.cos(a) + f * Math.cos(b)),
+				radius * ((1 - f) * Math.sin(a) + f * Math.sin(b)),
+			),
+		);
+	}
+	return pts;
+}
+
+/** The largest gap between two fit results' numbers; Infinity if their shapes differ. */
+function fitGap(a, b) {
+	if (a.length !== b.length) return Infinity;
+	let gap = 0;
+	a.forEach((c, i) => {
+		if (c.type !== b[i].type) gap = Infinity;
+		for (const k of Object.keys(c))
+			if (k !== 'type') gap = Math.max(gap, Math.abs(c[k] - b[i][k]));
+	});
+	return gap;
+}
+
+const moved = (pts, dx, dy) => pts.map(p => P(p.x + dx, p.y + dy));
+const movedBack = (path, dx, dy) =>
+	path.map(c => {
+		const out = { ...c };
+		for (const k of Object.keys(c)) {
+			if (k === 'type') continue;
+			out[k] = c[k] - (k.endsWith('x') ? dx : dy);
+		}
+		return out;
+	});
+
+test('where the points sit does not change the fit: ties, errors right at the tolerance, and singular systems go the same way', () => {
+	const rnd = random(11);
+	const shapes = [
+		// a letter's stem, as type-refit samples it: 12 points, 18 apart
+		rectangleSamples(18, 90, 18),
+		rectangleSamples(30, 30, 10),
+		rectangleSamples(12, 140, 18),
+		rectangleSamples(80, 20, 6),
+		// a point exactly the tolerance (4) from the curve: rounding decided
+		// whether it was within it
+		rectangleSamples(30, 60, 18),
+		// a letter's dot, as type-refit samples it: 4 points. Fitting 3 of them
+		// solves a system that is singular but for rounding
+		[
+			P(18.400000274181366, -116.0000017285347),
+			P(6.600027610082384, -125.77215988992099),
+			P(18.400076774935094, -135.40000201751286),
+			P(30.199212323811146, -125.76140175165165),
+		],
+		polygonSamples(64, 10, 3),
+		polygonSamples(64, 10, 5),
+		polygonSamples(4, 20, 6),
+		polygonSamples(4, 50, 24),
+		polygonSamples(6, 40, 36),
+		polygonSamples(64, 100, 48),
+	];
+	const offsets = [
+		[780.2000122070312, 200],
+		[1e4 / 3, -2e3 / 7],
+		...Array.from({ length: 20 }, () => [rnd(-5000, 5000), rnd(-5000, 5000)]),
+	];
+	const failures = [];
+	shapes.forEach((pts, s) => {
+		for (const closed of [true, false]) {
+			for (const tolerance of [0.5, 4, 10]) {
+				const here = fit(pts, tolerance, { closed });
+				for (const [dx, dy] of offsets) {
+					const there = movedBack(
+						fit(moved(pts, dx, dy), tolerance, { closed }),
+						dx,
+						dy,
+					);
+					const gap = fitGap(here, there);
+					if (!(gap < 1e-6))
+						failures.push(
+							`shape ${s} closed ${closed} tolerance ${tolerance} at ${dx},${dy}: ${gap}`,
+						);
+				}
+			}
+		}
+	});
+	assert.deepEqual(failures, []);
+});
