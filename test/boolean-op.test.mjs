@@ -355,6 +355,59 @@ test('regression: no contour that is a single point, however the input rounds', 
 	assert.ok(near(area(ua), area(ub), 1e-6));
 });
 
+test("regression: a corner a hair from the other path's edge", () => {
+	// A letter A at 200 px cut down its middle: the apex of its counter lies
+	// 3e-8 left of the cut (1.6 times the tolerance). The counter's piece from
+	// its apex to the cut and the cut line bound a sliver 3e-8 wide; the
+	// piece's probe, 4e-8 out, landed past the cut, so the piece was dropped
+	// and the outline didn't close.
+	const A = [
+		M(3.8000000566244125, 0),
+		L(38.20000056922436, -162.0000024139881),
+		L(60.00000089406967, -162.0000024139881),
+		L(94.60000140964985, 0),
+		L(73.200001090765, 0),
+		L(65.8000009804964, -40.80000060796738),
+		L(32.80000048875809, -40.80000060796738),
+		L(25.00000037252903, 0),
+		L(3.8000000566244125, 0),
+		Z,
+		M(35.80000053346157, -57.00000084936619),
+		L(62.80000093579292, -57.00000084936619),
+		L(49.20000073313713, -130.00000193715096),
+		L(35.80000053346157, -57.00000084936619),
+		Z,
+	];
+	const half = [
+		M(2.8000000566244125, -163.0000024139881),
+		L(49.20000076393945, -163.0000024139881),
+		L(49.20000076393945, 1),
+		L(2.8000000566244125, 1),
+		Z,
+	];
+	const out = checkOps(A, half, 'A');
+	// the left half and the rest make the whole
+	const rest = booleanOp(A, half, 'difference');
+	assert.ok(near(area(out.intersection) + area(rest), area(booleanOp(A, [], 'union')), 1e-9));
+});
+
+test('a corner at any hair from an edge: on it, either side, up to many tolerances', () => {
+	// A triangular hole whose apex is `d` from a line cutting down past it, as
+	// in the letter A above. Its size is about 200, so the tolerance is about 2e-8.
+	const tol = 2e-8;
+	for (const k of [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16]) {
+		for (const side of [-1, 1]) {
+			const d = side * k * tol;
+			const shape = [
+				...poly([0, 0], [100, 0], [100, 160], [0, 160]),
+				...poly([30, 120], [50 + d, 30], [70, 120]),
+			];
+			const half = rect(-1, -1, 51, 162);
+			checkOps(shape, half, `apex ${d} from the cut`);
+		}
+	}
+});
+
 test('regression: a piece classified by its exact shape, not its snapped ends', () => {
 	// Snapping a long cubic piece's ends to nearby crossings moved its middle
 	// further than the probe distance, so both probes fell on the same side.

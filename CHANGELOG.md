@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (while the version is 0.x, minor
 versions may change the API).
 
+## [0.1.8] - 2026-12-02
+
+### Fixed
+
+- `booleanOp` no longer throws "a contour of the result does not close" when a
+  corner of one path lies within a few tolerances of the other path's edge.
+  The thin sliver between them could make a piece look like it was on the
+  wrong side, so it was dropped and its contour didn't close.
+- `intersect` uses the given tolerance for lines at any size. Very short lines
+  were checked against fixed sizes instead, so they could be reported touching
+  a line they missed. This also affected curves, which are compared as short
+  lines at the end.
+
 ## [0.1.7] - 2026-12-01
 
 ### Fixed

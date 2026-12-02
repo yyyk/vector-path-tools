@@ -20,7 +20,7 @@ import {
 } from './bezier-points.js';
 import { BooleanOpError } from './boolean-op-error.js';
 import type { Point } from './path.js';
-import { lineSegmentIntersection, solveCubic } from './stroke-outline/intersect.js';
+import { solveCubic } from './stroke-outline/intersect.js';
 import { clamp01, cross, distance, dot, length, lerp, sub } from './vec.js';
 
 /**
@@ -126,7 +126,7 @@ function overlap(a: Bezier, b: Bezier, eps: number): Intersection | null {
 function lineCurve(line: Bezier, curve: Bezier, eps: number): Intersection[] {
 	const [l0, l1] = line;
 	if (curve.length === 2) {
-		const hit = lineSegmentIntersection(l0, l1, curve[0], curve[1]);
+		const hit = segmentCrossing(l0, l1, curve[0], curve[1], eps);
 		return hit
 			? [{ kind: 'point', t1: hit[0], t2: hit[1], point: lerp(l0, l1, hit[0]) }]
 			: [];
@@ -214,7 +214,7 @@ function curveCurve(a: Bezier, b: Bezier, eps: number): Intersection[] {
 			const q0 = q[0];
 			const q1 = q[q.length - 1];
 			const range: Leaf['range'] = [ta0, ta1, tb0, tb1];
-			const hit = lineSegmentIntersection(p0, p1, q0, q1);
+			const hit = segmentCrossing(p0, p1, q0, q1, eps);
 			if (hit) {
 				leaves.push({
 					t1: ta0 + (ta1 - ta0) * hit[0],
@@ -267,6 +267,36 @@ function halves(p: Bezier, t0: number, t1: number) {
 		[subCurve(p, 0, 0.5), t0, mid],
 		[subCurve(p, 0.5, 1), mid, t1],
 	] as const;
+}
+
+/**
+ * Where segments p0–p1 and q0–q1 cross, as [s, t] along each, within `eps`
+ * (in path units) of their ends; or null. A segment no longer than `eps`
+ * crosses nothing, and parallel ones don't cross: where they meet anyway,
+ * the checks for ends, overlaps and near misses find it. (stroke-outline's
+ * lineSegmentIntersection takes any segment shorter than 1e-6 for a point,
+ * and any two points within 1e-5 for the same, whatever the paths' size.)
+ */
+function segmentCrossing(
+	p0: Point,
+	p1: Point,
+	q0: Point,
+	q1: Point,
+	eps: number,
+): [number, number] | null {
+	const a = sub(p1, p0);
+	const d = sub(q1, q0);
+	const c = sub(q0, p0);
+	const la = length(a);
+	const ld = length(d);
+	if (la <= eps || ld <= eps) return null;
+	const denom = cross(a, d);
+	// |sin θ| below 1e-8, as stroke-outline's parallel test
+	if (Math.abs(denom) < 1e-8 * la * ld) return null;
+	const s = cross(c, d) / denom;
+	const t = cross(c, a) / denom;
+	const [ss, ts] = [eps / la, eps / ld];
+	return s >= -ss && s <= 1 + ss && t >= -ts && t <= 1 + ts ? [clamp01(s), clamp01(t)] : null;
 }
 
 /** The closest points of segments p0p1 and q0q1, which don't cross. */

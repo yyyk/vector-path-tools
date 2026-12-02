@@ -347,21 +347,47 @@ export function booleanOp(
 	// classified in one batch by a sweep in y: a winding test's horizontal ray
 	// only meets edges spanning the point's y. Each probe gets a winding count
 	// per path. The probe stays clear of edges within `tol` of the piece, but
-	// within a short piece, so it doesn't reach past the piece's neighbours.
+	// within a short piece, so it doesn't reach past the piece's neighbours,
+	// and short of any other piece it would cross: a corner a few `tol` from
+	// another path's edge leaves a sliver between them narrower than the probe
+	// distance, and a probe past it classifies the piece by the wrong side.
 	interface Probe {
 		left: Point;
 		right: Point;
 	}
-	const probes: (Probe | null)[] = exact.map(e => {
+	const nearPieces = pieceGrid(exact, extent / 32);
+	const onTopOf = (q: Bezier, k: number) => {
+		const p = pieces[k];
+		const ends =
+			(near(q[0], p[0], tol) && near(end(q), end(p), tol)) ||
+			(near(q[0], end(p), tol) && near(end(q), p[0], tol));
+		return ends && parameterOf(q, evaluate(p, 0.5), tol) !== null;
+	};
+	const probes: (Probe | null)[] = exact.map((e, k) => {
 		const dir = tangent(e, 0.5);
 		const len = Math.hypot(dir.x, dir.y);
 		if (len === 0) return null;
 		// The piece's size by its control points: a loop's ends coincide.
 		const box = controlBox(e, 0);
 		const size = Math.hypot(box.maxX - box.minX, box.maxY - box.minY);
-		const offset = Math.min(4 * tol, size / 4);
-		const left = { x: (-dir.y / len) * offset, y: (dir.x / len) * offset };
+		const reach = Math.min(4 * tol, size / 4);
+		const normal = { x: -dir.y / len, y: dir.x / len };
 		const mid = evaluate(e, 0.5);
+		// Across the piece, out to both probes: how far it is clear
+		const across: Bezier = [
+			{ x: mid.x - normal.x * reach, y: mid.y - normal.y * reach },
+			{ x: mid.x + normal.x * reach, y: mid.y + normal.y * reach },
+		];
+		let clear = Infinity;
+		for (const q of nearPieces(controlBox(across, 0))) {
+			if (q === k || onTopOf(pieces[q], k)) continue;
+			for (const h of intersect(across, exact[q], tol * 1e-3)) {
+				const ts = h.kind === 'point' ? [h.t1] : h.t1;
+				for (const t of ts) clear = Math.min(clear, Math.abs(t - 0.5) * 2 * reach);
+			}
+		}
+		const offset = clear > 0 && clear < reach ? clear / 2 : reach;
+		const left = { x: normal.x * offset, y: normal.y * offset };
 		return {
 			left: { x: mid.x + left.x, y: mid.y + left.y },
 			right: { x: mid.x - left.x, y: mid.y - left.y },
@@ -491,6 +517,49 @@ export function booleanOp(
 			if (!isPoint(contour, chainTol)) emitContour(contour, result);
 	}
 	return result;
+}
+
+/**
+ * The pieces whose control boxes meet a box, looked up in a grid of cells
+ * `cell` wide (each piece listed in every cell its box covers), each once.
+ */
+function pieceGrid(
+	pieces: Bezier[],
+	cell: number,
+): (box: ReturnType<typeof controlBox>) => Iterable<number> {
+	const boxes = pieces.map(e => controlBox(e, 0));
+	if (!(cell > 0)) return () => boxes.map((_, k) => k);
+	const cells = new Map<string, number[]>();
+	const range = (lo: number, hi: number) => [Math.floor(lo / cell), Math.floor(hi / cell)];
+	boxes.forEach((b, k) => {
+		const [x0, x1] = range(b.minX, b.maxX);
+		const [y0, y1] = range(b.minY, b.maxY);
+		for (let x = x0; x <= x1; x++)
+			for (let y = y0; y <= y1; y++) {
+				const key = `${x},${y}`;
+				const list = cells.get(key);
+				if (list) list.push(k);
+				else cells.set(key, [k]);
+			}
+	});
+	return box => {
+		const found = new Set<number>();
+		const [x0, x1] = range(box.minX, box.maxX);
+		const [y0, y1] = range(box.minY, box.maxY);
+		for (let x = x0; x <= x1; x++)
+			for (let y = y0; y <= y1; y++)
+				for (const k of cells.get(`${x},${y}`) ?? []) {
+					const b = boxes[k];
+					if (
+						b.minX <= box.maxX &&
+						b.maxX >= box.minX &&
+						b.minY <= box.maxY &&
+						b.maxY >= box.minY
+					)
+						found.add(k);
+				}
+		return found;
+	};
 }
 
 /**

@@ -17,6 +17,25 @@ test('crossing lines', () => {
 	assert.ok(near(hits[0].t1, 0.5) && near(hits[0].t2, 0.5));
 });
 
+test('lines in path units at any size: a short line is a line, and a miss is a miss', () => {
+	// A line 9e-8 long, crossing a long one 2.5e-8 along it: once, there.
+	// stroke-outline's line test took it for a point (shorter than 1e-6), and
+	// its start, 2.5e-8 off the long line, for a point on it (within 1e-5).
+	const short = pts([49.999999975, 30.00000008], [50.000000065, 30.0000001]);
+	const long = pts([50, 0], [50, 30.00000018]);
+	const [hit, ...rest] = intersect(short, long, 1e-11);
+	assert.equal(rest.length, 0);
+	assert.ok(near(hit.point.x, 50, 1e-15), `at x ${hit.point.x}`);
+	assert.ok(near(hit.t1, 0.25 / 0.9, 1e-6));
+	// moved clear of the long line, it misses
+	const clear = short.map(p => ({ x: p.x - 7e-8, y: p.y }));
+	assert.deepEqual(intersect(clear, long, 1e-11), []);
+	// and the same at a size where the fixed sizes didn't matter
+	const big = q => q.map(p => ({ x: (p.x - 50) * 1e9, y: (p.y - 30) * 1e9 }));
+	assert.equal(intersect(big(short), big(long), 1e-2).length, 1);
+	assert.deepEqual(intersect(big(clear), big(long), 1e-2), []);
+});
+
 test('collinear lines on top of each other: one overlap (H crossbar flush with the stem)', () => {
 	const stem = pts([0, 0], [0, 100]);
 	const bar = pts([0, 40], [0, 60]);
