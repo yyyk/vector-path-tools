@@ -141,6 +141,7 @@ First release.
   passed in directly. Invalid input (no leading `moveTo`, unknown commands, NaN or
   infinite coordinates) is a `TypeError`.
 
+[0.1.8]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.8
 [0.1.7]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.7
 [0.1.6]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.6
 [0.1.5]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.5
