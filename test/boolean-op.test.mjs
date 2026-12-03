@@ -604,3 +604,39 @@ test('random pairs of paths, every operation', () => {
 		checkOps(randomPath(n), randomPath(n + 1), `random pair ${n}`, options);
 	}
 });
+
+test('straight curves that run past their ends and back: as lines, the same fill', () => {
+	// A stroke outline of a tiny segment (0.14 long, 24 wide), drawn twice:
+	// its ends are cubics along one line, their control points beyond the
+	// ends, so each runs past its end and comes back. Those folds lay along
+	// the other copy's edges, and a contour of the result didn't close.
+	const x0 = 235.85879495878342;
+	const [top, bottom] = [-64.75697737022176, -40.75697737022176];
+	const thin = [
+		M(236, top),
+		C(235.18393900118707, top, 235.49783280644914, top, x0, top),
+		L(x0, -52.75697737022176),
+		L(x0, bottom),
+		C(236.2197571111177, bottom, 236.6277876105242, bottom, 236, bottom),
+		L(236, -52.75697737022176),
+		L(236, top),
+		Z,
+		M(236, top),
+		C(236.6277876105242, top, 236.2197571111177, top, x0, top),
+		L(x0, bottom),
+		C(235.49783280644914, bottom, 235.18393900118707, bottom, 236, bottom),
+		L(236, top),
+		Z,
+	];
+	const fill = commands => subpaths(commands).reduce((n, s) => n + area(s), 0);
+	const width = 236 - x0;
+	const union = booleanOp(thin, [], 'union');
+	assert.ok(Math.abs(Math.abs(fill(union)) - width * 24) < 1e-9);
+	// against a shape round it: what's left is that shape without the strip
+	const around = rect(200, -100, 80, 100);
+	const left = booleanOp(around, thin, 'difference');
+	assert.ok(Math.abs(Math.abs(fill(left)) - (80 * 100 - width * 24)) < 1e-6);
+	// a straight cubic that ends where it starts fills nothing: dropped
+	const spike = [M(0, 0), L(10, 0), C(14, 0, 16, 0, 10, 0), L(10, 10), L(0, 10), Z];
+	assert.ok(Math.abs(Math.abs(fill(booleanOp(spike, [], 'union'))) - 100) < 1e-9);
+});

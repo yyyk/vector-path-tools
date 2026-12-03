@@ -50,7 +50,7 @@ const OPERATIONS: BooleanOperation[] = ['union', 'intersection', 'difference', '
 /**
  * The path's edges, every subpath closed (by a line back to its start when it
  * doesn't end there), as a fill would. Edges that draw nothing within `tol`
- * are dropped.
+ * are dropped, and straight curves are lines (see `straightened`).
  */
 function pathEdges(commands: PathCommand[], tol: number): Bezier[] {
 	const edges: Bezier[] = [];
@@ -59,9 +59,42 @@ function pathEdges(commands: PathCommand[], tol: number): Bezier[] {
 		const last = toBezier(segments[segments.length - 1]);
 		const all = segments.map(toBezier);
 		if (!near(end(last), start, tol)) all.push([end(last), start]);
-		for (const e of all) if (!e.every(p => near(p, e[0], tol))) edges.push(e);
+		for (const curve of all) {
+			const e = straightened(curve, tol);
+			if (e && !e.every(p => near(p, e[0], tol))) edges.push(e);
+		}
 	}
 	return edges;
+}
+
+/**
+ * A curve whose control points all lie on one line (within `tol`) as the
+ * line from its start to its end, which fills the same: where it runs past
+ * an end and back (control points beyond the ends, as a stroke outline can
+ * give a tiny segment), it retraces itself and encloses nothing. Left as a
+ * curve, those folds lie along other edges on the same line and the pieces
+ * between can't be told apart, so contours don't close. Null for a straight
+ * curve that ends where it starts: it fills nothing. Other edges as they are.
+ */
+function straightened(e: Bezier, tol: number): Bezier | null {
+	if (e.length === 2) return e;
+	const a = e[0];
+	// the line through the curve: from its start to its end, or, when they
+	// meet, to the control point furthest from the start
+	let b = end(e);
+	const closed = near(a, b, tol);
+	if (closed) {
+		b = e.reduce((far, p) =>
+			Math.hypot(p.x - a.x, p.y - a.y) > Math.hypot(far.x - a.x, far.y - a.y) ? p : far,
+		);
+		if (near(a, b, tol)) return e;
+	}
+	const length = Math.hypot(b.x - a.x, b.y - a.y);
+	const off = (p: Point) =>
+		Math.abs(cross({ x: b.x - a.x, y: b.y - a.y }, { x: p.x - a.x, y: p.y - a.y })) /
+		length;
+	if (!e.every(p => off(p) <= tol)) return e;
+	return closed ? null : [a, end(e)];
 }
 
 // Split an edge at ascending ts in (0,1), returning ts.length+1 sub-edges

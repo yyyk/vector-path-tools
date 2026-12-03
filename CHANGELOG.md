@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (while the version is 0.x, minor
 versions may change the API).
 
+## [0.1.9] - 2026-12-03
+
+### Fixed
+
+- `booleanOp` no longer throws "a contour of the result does not close" on
+  curves that lie along a straight line but run past their ends and back
+  (control points beyond the ends, as a stroke outline of a very short
+  segment can give). Their folds lay along other edges on the same line, so
+  the pieces between couldn't be told apart. A curve whose control points all
+  lie on one line is now taken as the line from its start to its end, which
+  fills the same; one that ends where it starts fills nothing and is left
+  out.
+
 ## [0.1.8] - 2026-12-02
 
 ### Fixed
@@ -141,6 +154,7 @@ First release.
   passed in directly. Invalid input (no leading `moveTo`, unknown commands, NaN or
   infinite coordinates) is a `TypeError`.
 
+[0.1.9]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.9
 [0.1.8]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.8
 [0.1.7]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.7
 [0.1.6]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.6
