@@ -189,6 +189,23 @@ interface Leaf {
  * BooleanOpError.
  */
 function curveCurve(a: Bezier, b: Bezier, eps: number): Intersection[] {
+	// Across the line from p's start to its end: the curves lie within their
+	// control points, so control points more than `eps` apart across it
+	// can't meet. Two curves running alongside each other at a slant, a hair
+	// apart (a stroke a thousandth of a pixel wide), have boxes that touch
+	// until both are split far finer than the hair: this parts them as soon
+	// as their pieces are as short as it is wide.
+	const apart = (p: Bezier, q: Bezier) => {
+		const d = sub(p[p.length - 1], p[0]);
+		const len = length(d);
+		if (len === 0) return false;
+		const n = { x: -d.y / len, y: d.x / len };
+		const across = (c: Bezier) => c.map(pt => dot(sub(pt, p[0]), n));
+		const [ps, qs] = [across(p), across(q)];
+		return (
+			Math.min(...qs) - Math.max(...ps) > eps || Math.min(...ps) - Math.max(...qs) > eps
+		);
+	};
 	const leaves: Leaf[] = [];
 	const flat = eps / 4;
 	let budget = 200000;
@@ -206,6 +223,7 @@ function curveCurve(a: Bezier, b: Bezier, eps: number): Intersection[] {
 				'two curves stay within the tolerance of each other without being the same curve',
 			);
 		if (!boxesTouch(controlBox(p, eps / 2), controlBox(q, eps / 2))) return;
+		if (apart(p, q) || apart(q, p)) return;
 		const pFlat = flatness(p) <= flat;
 		const qFlat = flatness(q) <= flat;
 		if ((pFlat && qFlat) || depth >= 50) {
@@ -246,7 +264,13 @@ function curveCurve(a: Bezier, b: Bezier, eps: number): Intersection[] {
 
 	// Group leaves whose parameter ranges touch on both curves.
 	const parent = leaves.map((_, i) => i);
-	const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+	// Iterative, halving the path as it goes: a recursive find on a long chain
+	// of touching leaves (curves that run close for a stretch) overflowed the
+	// stack.
+	const find = (i: number): number => {
+		while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+		return i;
+	};
 	const touches = (r: Leaf['range'], s: Leaf['range']) =>
 		r[0] <= s[1] && s[0] <= r[1] && r[2] <= s[3] && s[2] <= r[3];
 	for (let i = 0; i < leaves.length; i++)

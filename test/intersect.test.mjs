@@ -152,6 +152,25 @@ test('two curves touching tangentially: one point (circle inside a circle)', () 
 	assert.ok(near(hits[0].point.x, 50, 1e-3) && near(hits[0].point.y, 75, 1e-6));
 });
 
+test('curves alongside each other at a slant, a hair apart: no meeting, found fast', () => {
+	// a stroke 1e-4 wide round a letter's curve: its two sides, which never
+	// come within 1e-4 of each other, used to split until they gave up
+	const a = pts(
+		[53.68999803066254, -4.93999981880188],
+		[44.828796610815274, -10.847467432033389],
+		[38.99999856948852, -20.744939490686626],
+	);
+	const b = pts(
+		[39.00009856948852, -20.744572629048797],
+		[44.82886433911218, -10.847302094792937],
+		[53.68994256064291, -4.939916613772446],
+	);
+	assert.deepEqual(intersect(a, b, 2.1633605036323073e-8), []);
+	// and a crossing between them still found: b tilted across a
+	const tilted = b.map(({ x, y }, i) => ({ x, y: y + [0.01, 0, -0.01][i] }));
+	assert.equal(points(intersect(a, tilted, 2.1633605036323073e-8)).length, 1);
+});
+
 test('two S curves crossing three times', () => {
 	const a = pts([0, 0], [100, 300], [200, -200], [300, 100]);
 	const b = pts([0, 100], [100, -200], [200, 300], [300, 0]);

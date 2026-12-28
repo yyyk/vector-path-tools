@@ -640,3 +640,31 @@ test('straight curves that run past their ends and back: as lines, the same fill
 	const spike = [M(0, 0), L(10, 0), C(14, 0, 16, 0, 10, 0), L(10, 10), L(0, 10), Z];
 	assert.ok(Math.abs(Math.abs(fill(booleanOp(spike, [], 'union'))) - 100) < 1e-9);
 });
+
+test('paths that touch at a point: the touch found once, the result whole', () => {
+	// Regression: where a corner of one path just touches another's edge (a
+	// miter's tip on a letter's stem), the edges' meetings there were each
+	// found on their own, a hair apart (more than the tolerance: a touch
+	// is found far less exactly than a crossing), and split the edges into
+	// pieces too small to classify alike: "a contour of the result does not
+	// close". From type-mod's grow (fixtures/boolean-touch.json): each a
+	// shape and a stroke of it, or a box less a stroke.
+	const cases = JSON.parse(
+		readFileSync(new URL('./fixtures/boolean-touch.json', import.meta.url), 'utf8'),
+	);
+	const filled = commands => Math.abs(subpaths(commands).reduce((n, s) => n + area(s), 0));
+	for (const { name, a, b, operation } of cases) {
+		const result = booleanOp(a, b, operation);
+		assert.ok(result.length > 0, name);
+		// what's in a and not b, and in both, make a; what's in either, a and b
+		// less what's in both: so the result is the right region, not just whole
+		const A = filled(booleanOp(a, [], 'union'));
+		const B = filled(booleanOp(b, [], 'union'));
+		const both = filled(booleanOp(a, b, 'intersection'));
+		const expected = operation === 'difference' ? A - both : A + B - both;
+		assert.ok(
+			Math.abs(filled(result) - expected) <= 1e-6 * A,
+			`${name}: ${filled(result)} vs ${expected}`,
+		);
+	}
+});

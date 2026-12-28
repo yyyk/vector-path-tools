@@ -5,6 +5,35 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (while the version is 0.x, minor
 versions may change the API).
 
+## [0.1.10] - 2026-12-28
+
+### Fixed
+
+- `booleanOp` no longer throws "a contour of the result does not close"
+  where an edge of one path only grazes another's: a corner's tip touching
+  an edge, or two curves running along each other for a stretch (as a stroke
+  of a heavy letter, shrunk or grown, can give). Each edge's meeting there was
+  found on its own, far less exactly than a crossing, a hair apart, and the
+  pieces between were too small to classify alike. Meetings are now merged
+  with the edge ends and meetings near them, within how inexactly each was
+  found: by how sharply its edges cross, or how far they run together (up to
+  1000 tolerances); and two pieces that run along each other that closely
+  are one, as their ends are. Snapping a piece's ends no longer moves the
+  edge it was cut from, which the winding counts still use: an edge left
+  whole had its start moved, and was then counted in the wrong place.
+- `booleanOp` no longer throws "two curves stay within the tolerance of
+  each other without being the same curve" for curves that run alongside
+  each other at a slant a hair apart, but well beyond the tolerance (the
+  two sides of a stroke a thousandth of a pixel wide). Their pieces' boxes
+  kept touching until split far finer than the gap, and the pairs ran out;
+  pieces whose control points lie more than the tolerance apart across
+  either one's chord are now set aside.
+- `booleanOp` no longer overflows the call stack ("Maximum call stack size
+  exceeded") on curves that run close for a stretch: grouping their many
+  contact points went through a recursive lookup as deep as the points were
+  many. It's iterative now, so such curves end in the usual error (or
+  result) instead.
+
 ## [0.1.9] - 2026-12-03
 
 ### Fixed
@@ -154,6 +183,7 @@ First release.
   passed in directly. Invalid input (no leading `moveTo`, unknown commands, NaN or
   infinite coordinates) is a `TypeError`.
 
+[0.1.10]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.10
 [0.1.9]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.9
 [0.1.8]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.8
 [0.1.7]: https://github.com/yyyk/vector-path-tools/releases/tag/v0.1.7

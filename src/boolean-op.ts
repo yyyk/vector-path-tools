@@ -304,11 +304,50 @@ export function booleanOp(
 	// edge whose interior it lies on. A hit at an edge's own endpoint needs no
 	// split there, but the *other* edge may still need one (a vertex landing
 	// on another edge's interior).
-	const splits: { t: number; pt: Point }[][] = edges.map(() => []);
-	const addSplit = (i: number, t: number, pt: Point) => {
+	const splits: { t: number; pt: Point; node: number }[][] = edges.map(() => []);
+	// Every edge end and meeting point, as nodes merged below: each with how
+	// far it may be from where it truly is (an edge end: `tol`; a meeting, by
+	// how sharply its edges cross, `reachOf`).
+	const nodes: { pt: Point; vertex: boolean; reach: number }[] = [];
+	const node = (pt: Point, vertex: boolean, reach: number) =>
+		nodes.push({ pt, vertex, reach }) - 1;
+	const startNode = edges.map(e => node(e[0], true, tol));
+	const endNode = edges.map(e => node(end(e), true, tol));
+	// A meeting of edges crossing at an angle θ is found within about
+	// `tol` / sin θ along them: exactly where they cross squarely, far less
+	// where they only graze (a corner's tip on an edge), up to `snapTol`.
+	const snapTol = tol * 1e3;
+	// how close two pieces' middles are, on top of each other (see onTop)
+	const overlapTol = snapTol;
+	const reachOf = (p: number, t1: number, q: number, t2: number) => {
+		const [u, v] = [tangent(edges[p], t1), tangent(edges[q], t2)];
+		const lu = Math.hypot(u.x, u.y);
+		const lv = Math.hypot(v.x, v.y);
+		const sin = lu && lv ? Math.abs(cross(u, v)) / (lu * lv) : 0;
+		let reach = Math.min(snapTol, tol / Math.max(sin, 1e-3));
+		// Grazing: where the edges run along each other for a stretch, the
+		// meeting could be anywhere on it. How far along `p` the edge `q`
+		// stays within a few `tol`, doubling out each way (to `snapTol`).
+		if (sin < 0.2 && lu) {
+			const near = (s: number) => {
+				const t = t1 + s / lu;
+				return (
+					t >= 0 &&
+					t <= 1 &&
+					parameterOf(edges[q], evaluate(edges[p], t), 16 * tol) !== null
+				);
+			};
+			for (let s = tol; s <= snapTol; s *= 2) {
+				if (!near(s) && !near(-s)) break;
+				reach = Math.max(reach, Math.min(snapTol, 2 * s));
+			}
+		}
+		return reach;
+	};
+	const addSplit = (i: number, t: number, pt: Point, reach = tol) => {
 		const e = edges[i];
 		if (t <= 0.0 || t >= 1.0 || near(pt, e[0], tol) || near(pt, end(e), tol)) return;
-		splits[i].push({ t, pt });
+		splits[i].push({ t, pt, node: node(pt, false, reach) });
 	};
 	edges.forEach((e, i) => {
 		const loop = selfIntersection(e);
@@ -329,8 +368,9 @@ export function booleanOp(
 			if (boxes[p].minY > boxes[q].maxY || boxes[q].minY > boxes[p].maxY) continue;
 			for (const h of intersect(edges[p], edges[q], tol))
 				if (h.kind === 'point') {
-					addSplit(p, h.t1, h.point);
-					addSplit(q, h.t2, h.point);
+					const reach = reachOf(p, h.t1, q, h.t2);
+					addSplit(p, h.t1, h.point, reach);
+					addSplit(q, h.t2, h.point, reach);
 				} else
 					for (const k of [0, 1]) {
 						// Both edges are split at the same point, so their pieces match.
@@ -340,6 +380,45 @@ export function booleanOp(
 					}
 		}
 
+	// Points within each other's reach are one point. Where one edge only
+	// grazes another (a corner's tip on an edge), each edge's meeting with it
+	// is found on its own, far less exactly than a crossing: they land a hair
+	// apart, more than `tol`, and splitting at each leaves pieces too small to
+	// classify alike, which then don't chain into closed contours. So the
+	// nodes are merged in clusters, each standing for its first edge end
+	// (edge ends never move, nor merge with each other beyond `tol`), else
+	// its first point.
+	const parent = nodes.map((_, k) => k);
+	const find = (k: number): number => {
+		while (parent[k] !== k) k = parent[k] = parent[parent[k]];
+		return k;
+	};
+	const cells = new Map<string, number[]>();
+	const cellKey = (x: number, y: number) => `${x},${y}`;
+	nodes.forEach(({ pt }, k) => {
+		const [cx, cy] = [Math.floor(pt.x / snapTol), Math.floor(pt.y / snapTol)];
+		for (let dx = -1; dx <= 1; dx++)
+			for (let dy = -1; dy <= 1; dy++)
+				for (const other of cells.get(cellKey(cx + dx, cy + dy)) ?? []) {
+					const o = nodes[other];
+					const reach =
+						nodes[k].vertex && o.vertex ? tol : Math.max(nodes[k].reach, o.reach);
+					if (near(pt, o.pt, reach)) parent[find(k)] = find(other);
+				}
+		const key = cellKey(cx, cy);
+		const list = cells.get(key);
+		if (list) list.push(k);
+		else cells.set(key, [k]);
+	});
+	const standsFor = new Map<number, number>();
+	nodes.forEach(({ vertex }, k) => {
+		const root = find(k);
+		const current = standsFor.get(root);
+		if (current === undefined || (vertex && !nodes[current].vertex)) standsFor.set(root, k);
+	});
+	const pointOf = (k: number) => nodes[standsFor.get(find(k))!].pt;
+	const sameNode = (k: number, l: number) => find(k) === find(l);
+
 	// Split every edge at its (sorted, de-duplicated) points. Sub-edge ends
 	// are snapped to the shared intersection point so pieces from different
 	// edges meet exactly; pieces shorter than `tol` are dropped. Each piece
@@ -348,7 +427,11 @@ export function booleanOp(
 	const pieces: Bezier[] = [];
 	const exact: Bezier[] = [];
 	edges.forEach((e, i) => {
-		const s = splits[i].sort((p, q) => p.t - q.t);
+		// a split merged with the edge's own end isn't one
+		const s = splits[i]
+			.filter(sp => !sameNode(sp.node, startNode[i]) && !sameNode(sp.node, endNode[i]))
+			.map(sp => ({ ...sp, pt: pointOf(sp.node) }))
+			.sort((p, q) => p.t - q.t);
 		// Two splits at the same point are one, unless the edge goes somewhere in
 		// between: a cubic's loop starts and ends at the same point.
 		const unique: typeof s = [];
@@ -356,19 +439,29 @@ export function booleanOp(
 			const prev = unique[unique.length - 1];
 			const same =
 				prev &&
-				near(sp.pt, prev.pt, tol) &&
-				near(evaluate(e, (sp.t + prev.t) / 2), prev.pt, tol);
+				sameNode(sp.node, prev.node) &&
+				near(
+					evaluate(e, (sp.t + prev.t) / 2),
+					prev.pt,
+					Math.max(nodes[sp.node].reach, nodes[prev.node].reach),
+				);
 			if (!same) unique.push(sp);
 		}
+		// copies, as their ends are snapped below: the edge itself must stay as
+		// it is, as the winding counts use it
 		const subs = splitEdge(
 			e,
 			unique.map(sp => sp.t),
-		);
+		).map(piece => [...piece]);
 		const unsnapped = subs.map(piece => [...piece]);
 		for (let k = 0; k < unique.length; ++k) {
 			subs[k][subs[k].length - 1] = unique[k].pt;
 			subs[k + 1][0] = unique[k].pt;
 		}
+		// the edge's own ends, as their nodes stand
+		subs[0][0] = pointOf(startNode[i]);
+		const last = subs[subs.length - 1];
+		last[last.length - 1] = pointOf(endNode[i]);
 		subs.forEach((piece, k) => {
 			if (piece.every(p => near(p, piece[0], tol))) return;
 			pieces.push(piece);
@@ -394,7 +487,7 @@ export function booleanOp(
 		const ends =
 			(near(q[0], p[0], tol) && near(end(q), end(p), tol)) ||
 			(near(q[0], end(p), tol) && near(end(q), p[0], tol));
-		return ends && parameterOf(q, evaluate(p, 0.5), tol) !== null;
+		return ends && parameterOf(q, evaluate(p, 0.5), overlapTol) !== null;
 	};
 	const probes: (Probe | null)[] = exact.map((e, k) => {
 		const dir = tangent(e, 0.5);
@@ -487,8 +580,15 @@ export function booleanOp(
 
 	const candidates: (Bezier | null)[] = [];
 	const byStart = grid();
+	// Two curves from different paths that run along each other within
+	// `snapTol` (an edge grazing another, for a stretch: they part as slowly
+	// as a touch is found inexactly) make a sliver of no width that the
+	// probes can't classify alike: they're on top of each other, as their
+	// ends already are.
 	const onTop = (q: Bezier, from: Point, to: Point, mid: Point) =>
-		near(q[0], from, tol) && near(end(q), to, tol) && parameterOf(q, mid, tol) !== null;
+		near(q[0], from, tol) &&
+		near(end(q), to, tol) &&
+		parameterOf(q, mid, overlapTol) !== null;
 	const findOnTop = (from: Point, to: Point, mid: Point) => {
 		for (const k of byStart.near(from)) {
 			const q = candidates[k];
